@@ -15,8 +15,7 @@ enum class StrategyType {
  * 로또 분석 전략 및 6대 통계 필터링 기준
  *
  * - 홀짝 / 저고 비율: 3:3, 4:2, 2:4 (극단적 편중 배제)
- * - 전멸 구간: 1·10·20·30·40번대(5개 구간) 중 미출현 구간 1~2개
- * - 동일 끝수 / 연속 번호 / 총합 범위: 사용자 설정([SmartFilterSettings])으로 조정 가능
+ * - 전멸 구간 / 동일 끝수 / 연속 번호 / 총합 범위: 사용자 설정([SmartFilterSettings])으로 조정 가능
  */
 data class LottoStrategy(
     val type: StrategyType = StrategyType.BALANCED,
@@ -25,11 +24,11 @@ data class LottoStrategy(
     val randomCount: Int = 2,
     val oddEvenRatios: Set<Pair<Int, Int>> = setOf(3 to 3, 4 to 2, 2 to 4),
     val highLowRatios: Set<Pair<Int, Int>> = setOf(3 to 3, 4 to 2, 2 to 4),
-    val missingDecadeCounts: Set<Int> = setOf(1, 2),
+    val missingDecadeCounts: Set<Int> = setOf(0, 1, 2),
     val maxSameLastDigit: Int = 3,
     val maxConsecutive: Int = 3,
-    val minSum: Int = 115,
-    val maxSum: Int = 175,
+    val minSum: Int = 110,
+    val maxSum: Int = 180,
 ) {
     companion object {
         val BALANCED = LottoStrategy(
@@ -58,27 +57,62 @@ data class LottoStrategy(
 /**
  * 사용자가 설정한 스마트 번호 통계 필터 조건 (SecureStore 영속화 및 자동·즉시 구매 공용)
  *
- * @property minSum 번호 6개 총합 하한 (기본 115, 허용 110..180)
- * @property maxSum 번호 6개 총합 상한 (기본 175, 허용 110..180)
+ * @property minSum 번호 6개 총합 하한 (기본 110, 허용 110..180)
+ * @property maxSum 번호 6개 총합 상한 (기본 180, 허용 110..180)
  * @property maxConsecutive 허용 최대 연속 번호 길이 (2 또는 3, 기본 3)
  * @property maxSameLastDigit 허용 최대 동일 끝수 개수 (2 또는 3, 기본 3)
+ * @property minMissingDecades 허용 최소 전멸 구간 개수 (0이면 0~2구간, 1이면 1~2구간, 기본 0)
  */
 data class SmartFilterSettings(
-    val minSum: Int = 115,
-    val maxSum: Int = 175,
+    val minSum: Int = 110,
+    val maxSum: Int = 180,
     val maxConsecutive: Int = 3,
     val maxSameLastDigit: Int = 3,
+    val minMissingDecades: Int = 0,
 ) {
+    val missingDecadeCounts: Set<Int>
+        get() = if (minMissingDecades == 0) setOf(0, 1, 2) else setOf(1, 2)
+
     fun applyTo(strategy: LottoStrategy): LottoStrategy = strategy.copy(
         minSum = minSum,
         maxSum = maxSum,
         maxConsecutive = maxConsecutive,
         maxSameLastDigit = maxSameLastDigit,
+        missingDecadeCounts = missingDecadeCounts,
     )
 
     companion object {
         val DEFAULT = SmartFilterSettings()
     }
+}
+
+/**
+ * 로또 번호(6개) 6대 통계 분석 결과 (스마트 번호 추천·기록 당첨번호 분석 공용).
+ */
+data class LottoNumberAnalysis(
+    val sum: Int,
+    val maxConsecutive: Int,
+    val maxSameLastDigit: Int,
+    val lowCount: Int,
+    val highCount: Int,
+    val oddCount: Int,
+    val evenCount: Int,
+    val missingDecades: Int,
+)
+
+/**
+ * 6대 통계(합계·연속·끝수·전멸·저고·홀짝) 각각이 스마트 번호 추천 기준에 부합하는지 판정 결과.
+ */
+data class LottoAnalysisMatches(
+    val sum: Boolean,
+    val consecutive: Boolean,
+    val lastDigit: Boolean,
+    val missingDecades: Boolean,
+    val highLow: Boolean,
+    val oddEven: Boolean,
+) {
+    /** UI 표시 순서(합계·연속·끝수·전멸·저고·홀짝)와 1:1 대응 목록. */
+    fun asList(): List<Boolean> = listOf(sum, consecutive, lastDigit, missingDecades, highLow, oddEven)
 }
 
 /**
@@ -200,10 +234,10 @@ object SmartNumberGenerator {
         return (lowCount to highCount) in allowedRatios
     }
 
-    /** 전멸구간 개수 검증 (1~9, 10~19, 20~29, 30~39, 40~45 중 미출현 구간이 1~2개) */
+    /** 전멸구간 개수 검증 (1~9, 10~19, 20~29, 30~39, 40~45 중 미출현 구간이 기본 0~2개) */
     fun isValidMissingDecades(
         numbers: List<Int>,
-        allowedCounts: Set<Int> = setOf(1, 2),
+        allowedCounts: Set<Int> = setOf(0, 1, 2),
     ): Boolean {
         return getMissingDecadeCount(numbers) in allowedCounts
     }
@@ -229,8 +263,8 @@ object SmartNumberGenerator {
         return true
     }
 
-    /** 총합 범위 검증 (기본 115~175) */
-    fun isValidSumRange(numbers: List<Int>, minSum: Int = 115, maxSum: Int = 175): Boolean {
+    /** 총합 범위 검증 (기본 110~180) */
+    fun isValidSumRange(numbers: List<Int>, minSum: Int = 110, maxSum: Int = 180): Boolean {
         val sum = numbers.sum()
         return sum in minSum..maxSum
     }
@@ -266,6 +300,36 @@ object SmartNumberGenerator {
         if (numbers.isEmpty()) return DECADE_RANGES.size
         return DECADE_RANGES.count { range -> numbers.none { it in range } }
     }
+
+    /** 로또 번호의 6대 통계(합계·연속·끝수·전멸·저고·홀짝)를 한 번에 계산한다. */
+    fun analyze(numbers: List<Int>): LottoNumberAnalysis {
+        val oddCount = numbers.count { it % 2 != 0 }
+        val lowCount = numbers.count { it in 1..22 }
+        return LottoNumberAnalysis(
+            sum = numbers.sum(),
+            maxConsecutive = getMaxConsecutive(numbers),
+            maxSameLastDigit = getMaxSameLastDigit(numbers),
+            lowCount = lowCount,
+            highCount = numbers.size - lowCount,
+            oddCount = oddCount,
+            evenCount = numbers.size - oddCount,
+            missingDecades = getMissingDecadeCount(numbers),
+        )
+    }
+
+    /** 분석 결과의 각 항목이 현재 [SmartFilterSettings] 및 고정 비율 조건에 부합하는지 판정한다. */
+    fun evaluateMatches(
+        analysis: LottoNumberAnalysis,
+        settings: SmartFilterSettings,
+        strategy: LottoStrategy = LottoStrategy.BALANCED,
+    ): LottoAnalysisMatches = LottoAnalysisMatches(
+        sum = analysis.sum in settings.minSum..settings.maxSum,
+        consecutive = analysis.maxConsecutive <= settings.maxConsecutive,
+        lastDigit = analysis.maxSameLastDigit <= settings.maxSameLastDigit,
+        missingDecades = analysis.missingDecades in settings.missingDecadeCounts,
+        highLow = (analysis.lowCount to analysis.highCount) in strategy.highLowRatios,
+        oddEven = (analysis.oddCount to analysis.evenCount) in strategy.oddEvenRatios,
+    )
 
     private val DECADE_RANGES = listOf(1..9, 10..19, 20..29, 30..39, 40..45)
 }

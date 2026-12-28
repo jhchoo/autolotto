@@ -221,6 +221,8 @@
     <string name="smartFilterLastDigitOption2">最大2個</string>
     <string name="smartFilterLastDigitOption3">最大3個</string>
     <string name="smartFilterMissingDecades">全滅区間</string>
+    <string name="smartFilterMissingDecadesOption0To2">0~2区間</string>
+    <string name="smartFilterMissingDecadesOption1To2">1~2区間</string>
     <string name="smartFilterMissingDecadesDesc">1~2区間除外 (1·10·20·30·40番台)</string>
     <string name="smartFilterOddEven">奇偶比率</string>
     <string name="smartFilterOddEvenDesc">3:3, 4:2, 2:4 維持 (極端な比率を除外)</string>
@@ -239,8 +241,14 @@
     <string name="smartAnalysisLastDigitNone">同末尾なし</string>
     <string name="smartAnalysisLastDigit">同末尾 %1$d個</string>
     <string name="smartAnalysisMissingDecades">全滅区間 %1$d個</string>
+    <string name="historySmartFilterTitle">スマート番号推薦基準</string>
+    <string name="smartRangeSum">合計 %1$d~%2$d</string>
+    <string name="smartRangeConsecutive">連続 最大%1$d個</string>
+    <string name="smartRangeLastDigit">同末尾 最大%1$d個</string>
+    <string name="smartRangeHighLow">低高 3:3·4:2·2:4</string>
+    <string name="smartRangeOddEven">奇偶 3:3·4:2·2:4</string>
+    <string name="smartRangeMissingDecades">全滅 %1$d~2個</string>
     <string name="smartApplyCurrentSlot">ゲーム%1$sに適用</string>
-    <string name="smartApplyAllEmptySlots">空きスロット全体を埋める</string>
     <string name="smartGenerateNew">🎲 再生成</string>
     <string name="smartHistoryRange">📊 第%1$d回 ~ 第%2$d回 分析基準</string>
     <string name="sectionWinningHistory">🏆 当選番号照会 (1200回 ~ 最新)</string>

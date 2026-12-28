@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.umicorp.autolotto.R
 import com.umicorp.autolotto.dhlottery.ServerHealth
+import com.umicorp.autolotto.generator.LottoNumberAnalysis
 import com.umicorp.autolotto.ui.theme.LgAmber
 import com.umicorp.autolotto.ui.theme.MotionSpecs
 import com.umicorp.autolotto.ui.theme.ctaGradient
@@ -483,5 +484,27 @@ fun WinningPrizeInfo(
         )
     }
 }
+
+/**
+ * 로또 번호 6대 통계 분석 라벨 목록 (합계·연속·끝수·전멸·저고·홀짝) — 스마트 번호 추천·기록 당첨번호 공용.
+ */
+@Composable
+fun lottoAnalysisLabels(analysis: LottoNumberAnalysis): List<String> = listOf(
+    stringResource(R.string.smartAnalysisSum, analysis.sum),
+    if (analysis.maxConsecutive > 1) {
+        stringResource(R.string.smartAnalysisConsecutive, analysis.maxConsecutive)
+    } else {
+        stringResource(R.string.smartAnalysisConsecutiveNone)
+    },
+    if (analysis.maxSameLastDigit > 1) {
+        stringResource(R.string.smartAnalysisLastDigit, analysis.maxSameLastDigit)
+    } else {
+        stringResource(R.string.smartAnalysisLastDigitNone)
+    },
+    stringResource(R.string.smartAnalysisMissingDecades, analysis.missingDecades),
+    stringResource(R.string.smartAnalysisHighLow, analysis.lowCount, analysis.highCount),
+    stringResource(R.string.smartAnalysisOddEven, analysis.oddCount, analysis.evenCount),
+)
+
 
 

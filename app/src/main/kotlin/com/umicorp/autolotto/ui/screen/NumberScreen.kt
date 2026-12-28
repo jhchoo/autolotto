@@ -9,6 +9,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -22,6 +23,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -40,6 +43,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -59,6 +63,7 @@ import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -69,6 +74,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import com.umicorp.autolotto.generator.LottoStrategy
 import com.umicorp.autolotto.generator.SmartFilterSettings
+import com.umicorp.autolotto.generator.SmartNumberGenerator
 import com.umicorp.autolotto.generator.StrategyType
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
@@ -81,6 +87,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -101,6 +108,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -113,6 +121,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.umicorp.autolotto.R
 import com.umicorp.autolotto.ui.appViewModel
 import com.umicorp.autolotto.ui.theme.LgAmber
@@ -125,6 +135,7 @@ import com.umicorp.autolotto.ui.vm.NumberViewModel.InstantState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.exp
+import kotlin.math.roundToInt
 
 enum class SlotMode { AUTO, SMART, MANUAL }
 
@@ -253,25 +264,12 @@ fun NumberScreen(modifier: Modifier = Modifier) {
     if (showSmartDialog) {
         SmartGeneratorDialog(
             currentSlot = currentSlot,
-            hasEmptySlots = games.any { it == null },
             vm = vm,
             onDismiss = { showSmartDialog = false },
             onApplyCurrent = { numberSet ->
                 selected = numberSet.toSet()
                 slotMode = SlotMode.MANUAL
                 games[currentSlot] = numberSet.sorted()
-                vm.saveConfig(games.toList())
-                showSmartDialog = false
-            },
-            onApplyAllEmpty = { generatedSets ->
-                var setIdx = 0
-                for (i in 0 until 5) {
-                    if (games[i] == null && setIdx < generatedSets.size) {
-                        games[i] = generatedSets[setIdx].sorted()
-                        setIdx++
-                    }
-                }
-                syncEditorToSlot()
                 vm.saveConfig(games.toList())
                 showSmartDialog = false
             },
@@ -1222,11 +1220,9 @@ private fun InstantNoticeDialog(title: String, text: String, onDismiss: () -> Un
 @Composable
 private fun SmartGeneratorDialog(
     currentSlot: Int,
-    hasEmptySlots: Boolean,
     vm: NumberViewModel,
     onDismiss: () -> Unit,
     onApplyCurrent: (List<Int>) -> Unit,
-    onApplyAllEmpty: (List<List<Int>>) -> Unit,
 ) {
     val context = LocalContext.current
     val isHistoryLoading by vm.isHistoryLoading.collectAsState()
@@ -1238,6 +1234,7 @@ private fun SmartGeneratorDialog(
     var maxSumFilter by remember { mutableIntStateOf(savedFilterSettings.maxSum) }
     var maxConsecutiveFilter by remember { mutableIntStateOf(savedFilterSettings.maxConsecutive) }
     var maxSameLastDigitFilter by remember { mutableIntStateOf(savedFilterSettings.maxSameLastDigit) }
+    var minMissingDecadesFilter by remember { mutableIntStateOf(savedFilterSettings.minMissingDecades) }
 
     /** 변경된 필터링 조건을 SecureStore에 즉시 영속 저장 (추천 팝업·자동구매·즉시구매 공용). */
     fun saveFilters(
@@ -1245,6 +1242,7 @@ private fun SmartGeneratorDialog(
         maxSum: Int = maxSumFilter,
         maxConsecutive: Int = maxConsecutiveFilter,
         maxSameLastDigit: Int = maxSameLastDigitFilter,
+        minMissingDecades: Int = minMissingDecadesFilter,
     ) {
         vm.updateSmartFilterSettings(
             SmartFilterSettings(
@@ -1252,6 +1250,7 @@ private fun SmartGeneratorDialog(
                 maxSum = maxSum,
                 maxConsecutive = maxConsecutive,
                 maxSameLastDigit = maxSameLastDigit,
+                minMissingDecades = minMissingDecades,
             ),
         )
     }
@@ -1262,6 +1261,7 @@ private fun SmartGeneratorDialog(
         maxSumFilter,
         maxConsecutiveFilter,
         maxSameLastDigitFilter,
+        minMissingDecadesFilter,
     ) {
         val base = when (selectedStrategyType) {
             StrategyType.BALANCED -> LottoStrategy.BALANCED
@@ -1273,6 +1273,7 @@ private fun SmartGeneratorDialog(
             maxSum = maxSumFilter,
             maxConsecutive = maxConsecutiveFilter,
             maxSameLastDigit = maxSameLastDigitFilter,
+            minMissingDecades = minMissingDecadesFilter,
         ).applyTo(base)
     }
 
@@ -1332,48 +1333,67 @@ private fun SmartGeneratorDialog(
         vm.getFrequencyAnalysis(context, recentCount = 100)
     }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    Icons.Rounded.AutoAwesome,
-                    contentDescription = null,
-                    tint = LgTeal,
-                    modifier = Modifier.size(24.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    stringResource(R.string.smartGeneratorTitle),
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleMedium,
-                )
-            }
-        },
-        text = {
-            if (isHistoryLoading || analysis.totalRounds == 0) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    CircularProgressIndicator(modifier = Modifier.size(36.dp), strokeWidth = 3.dp)
-                    Spacer(Modifier.height(16.dp))
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 460.dp)
+                .padding(horizontal = 12.dp, vertical = 20.dp),
+            shape = AlertDialogDefaults.shape,
+            color = AlertDialogDefaults.containerColor,
+            tonalElevation = AlertDialogDefaults.TonalElevation,
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 18.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        tint = LgTeal,
+                        modifier = Modifier.size(24.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
                     Text(
-                        stringResource(R.string.winningHistoryLoading),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        stringResource(R.string.smartGeneratorTitle),
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = AlertDialogDefaults.titleContentColor,
                     )
                 }
-            } else {
-                Column(modifier = Modifier.verticalScroll(dialogScrollState)) {
+                Spacer(Modifier.height(12.dp))
 
-                    // 📊 분석 회차 기준 표기 및 최다 출현 번호 요약
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false),
+                ) {
+                    if (isHistoryLoading || analysis.totalRounds == 0) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(36.dp), strokeWidth = 3.dp)
+                            Spacer(Modifier.height(16.dp))
+                            Text(
+                                stringResource(R.string.winningHistoryLoading),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        Column(modifier = Modifier.verticalScroll(dialogScrollState)) {
+
+                            // 📊 분석 회차 기준 표기 및 최다 출현 번호 요약
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
                             Text(
                                 stringResource(R.string.smartHistoryRange, analysis.minRound, analysis.maxRound),
                                 style = MaterialTheme.typography.labelMedium,
@@ -1471,14 +1491,8 @@ private fun SmartGeneratorDialog(
                 Spacer(Modifier.height(8.dp))
 
                 // 통계 요약 칩 (검증 결과 표시)
-                val oddCount = generatedNumbers.count { it % 2 != 0 }
-                val evenCount = 6 - oddCount
-                val lowCount = generatedNumbers.count { it in 1..22 }
-                val highCount = 6 - lowCount
-                val sum = generatedNumbers.sum()
-                val maxConsecutive = com.umicorp.autolotto.generator.SmartNumberGenerator.getMaxConsecutive(generatedNumbers)
-                val maxSameLastDigit = com.umicorp.autolotto.generator.SmartNumberGenerator.getMaxSameLastDigit(generatedNumbers)
-                val missingDecades = com.umicorp.autolotto.generator.SmartNumberGenerator.getMissingDecadeCount(generatedNumbers)
+                val analysis = remember(generatedNumbers) { SmartNumberGenerator.analyze(generatedNumbers) }
+                val analysisLabels = lottoAnalysisLabels(analysis)
 
                 CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
                     FlowRow(
@@ -1486,68 +1500,17 @@ private fun SmartGeneratorDialog(
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        AssistChip(
-                            onClick = {},
-                            label = {
-                                Text(
-                                    stringResource(R.string.smartAnalysisSum, sum),
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            },
-                        )
-                        AssistChip(
-                            onClick = {},
-                            label = {
-                                Text(
-                                    if (maxConsecutive > 1) {
-                                        stringResource(R.string.smartAnalysisConsecutive, maxConsecutive)
-                                    } else {
-                                        stringResource(R.string.smartAnalysisConsecutiveNone)
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            },
-                        )
-                        AssistChip(
-                            onClick = {},
-                            label = {
-                                Text(
-                                    if (maxSameLastDigit > 1) {
-                                        stringResource(R.string.smartAnalysisLastDigit, maxSameLastDigit)
-                                    } else {
-                                        stringResource(R.string.smartAnalysisLastDigitNone)
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            },
-                        )
-                        AssistChip(
-                            onClick = {},
-                            label = {
-                                Text(
-                                    stringResource(R.string.smartAnalysisHighLow, lowCount, highCount),
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            },
-                        )
-                        AssistChip(
-                            onClick = {},
-                            label = {
-                                Text(
-                                    stringResource(R.string.smartAnalysisOddEven, oddCount, evenCount),
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            },
-                        )
-                        AssistChip(
-                            onClick = {},
-                            label = {
-                                Text(
-                                    stringResource(R.string.smartAnalysisMissingDecades, missingDecades),
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            },
-                        )
+                        analysisLabels.forEach { label ->
+                            AssistChip(
+                                onClick = {},
+                                label = {
+                                    Text(
+                                        label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                },
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.height(8.dp))
@@ -1556,7 +1519,7 @@ private fun SmartGeneratorDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp),
+                        .padding(horizontal = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
@@ -1588,7 +1551,7 @@ private fun SmartGeneratorDialog(
                         .clip(RoundedCornerShape(10.dp))
                         .clickable { isGuideExpanded = !isGuideExpanded },
                 ) {
-                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1649,11 +1612,18 @@ private fun SmartGeneratorDialog(
                                         color = MaterialTheme.colorScheme.primary,
                                     )
                                 }
+                                val startInteractionSource = remember { MutableInteractionSource() }
+                                val endInteractionSource = remember { MutableInteractionSource() }
+                                val sliderColors = SliderDefaults.colors(
+                                    thumbColor = MaterialTheme.colorScheme.primary,
+                                    activeTrackColor = MaterialTheme.colorScheme.primary,
+                                    inactiveTrackColor = MaterialTheme.colorScheme.outlineVariant,
+                                )
                                 RangeSlider(
                                     value = minSumFilter.toFloat()..maxSumFilter.toFloat(),
                                     onValueChange = { range ->
-                                        val start = range.start.toInt()
-                                        val end = range.endInclusive.toInt()
+                                        val start = range.start.roundToInt()
+                                        val end = range.endInclusive.roundToInt()
                                         if (end - start >= 20) {
                                             minSumFilter = start
                                             maxSumFilter = end
@@ -1662,6 +1632,22 @@ private fun SmartGeneratorDialog(
                                     onValueChangeFinished = { saveFilters() },
                                     valueRange = 110f..180f,
                                     steps = 69, // 110부터 180까지 1단위 (총 71개 정수 중 내부 step 69개)
+                                    colors = sliderColors,
+                                    startInteractionSource = startInteractionSource,
+                                    endInteractionSource = endInteractionSource,
+                                    startThumb = { CircularSliderThumb(startInteractionSource) },
+                                    endThumb = { CircularSliderThumb(endInteractionSource) },
+                                    track = { rangeSliderState ->
+                                        SliderDefaults.Track(
+                                            rangeSliderState = rangeSliderState,
+                                            colors = sliderColors,
+                                            modifier = Modifier.height(6.dp),
+                                            drawStopIndicator = null,
+                                            drawTick = { _, _ -> },
+                                            thumbTrackGapSize = 0.dp,
+                                            trackInsideCornerSize = 0.dp,
+                                        )
+                                    },
                                     modifier = Modifier.fillMaxWidth(),
                                 )
 
@@ -1753,9 +1739,53 @@ private fun SmartGeneratorDialog(
                                     }
                                 }
 
+                                Spacer(Modifier.height(6.dp))
+
+                                // 4. 전멸 구간 선택 (0~2 또는 1~2)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        stringResource(R.string.smartFilterMissingDecades),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        FilterChip(
+                                            selected = minMissingDecadesFilter == 0,
+                                            onClick = {
+                                                minMissingDecadesFilter = 0
+                                                saveFilters(minMissingDecades = 0)
+                                            },
+                                            label = {
+                                                Text(
+                                                    stringResource(R.string.smartFilterMissingDecadesOption0To2),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                )
+                                            },
+                                        )
+                                        FilterChip(
+                                            selected = minMissingDecadesFilter == 1,
+                                            onClick = {
+                                                minMissingDecadesFilter = 1
+                                                saveFilters(minMissingDecades = 1)
+                                            },
+                                            label = {
+                                                Text(
+                                                    stringResource(R.string.smartFilterMissingDecadesOption1To2),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                )
+                                            },
+                                        )
+                                    }
+                                }
+
                                 Spacer(Modifier.height(10.dp))
 
-                                // 4. 저고 비율 (고정 유지)
+                                // 5. 저고 비율 (고정 유지)
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1776,7 +1806,7 @@ private fun SmartGeneratorDialog(
 
                                 Spacer(Modifier.height(8.dp))
 
-                                // 5. 홀짝 비율 (고정 유지)
+                                // 6. 홀짝 비율 (고정 유지)
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1795,27 +1825,6 @@ private fun SmartGeneratorDialog(
                                     )
                                 }
 
-                                Spacer(Modifier.height(8.dp))
-
-                                // 6. 전멸 구간 (고정 유지 - 설명만 표시)
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        stringResource(R.string.smartFilterMissingDecades),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                    Text(
-                                        stringResource(R.string.smartFilterMissingDecadesDesc),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-
                                 Spacer(Modifier.height(6.dp))
 
                                 // 기본값 복원 버튼
@@ -1825,11 +1834,19 @@ private fun SmartGeneratorDialog(
                                 ) {
                                     TextButton(
                                         onClick = {
-                                            minSumFilter = 115
-                                            maxSumFilter = 175
-                                            maxConsecutiveFilter = 3
-                                            maxSameLastDigitFilter = 3
-                                            saveFilters(115, 175, 3, 3)
+                                            val defaults = SmartFilterSettings.DEFAULT
+                                            minSumFilter = defaults.minSum
+                                            maxSumFilter = defaults.maxSum
+                                            maxConsecutiveFilter = defaults.maxConsecutive
+                                            maxSameLastDigitFilter = defaults.maxSameLastDigit
+                                            minMissingDecadesFilter = defaults.minMissingDecades
+                                            saveFilters(
+                                                defaults.minSum,
+                                                defaults.maxSum,
+                                                defaults.maxConsecutive,
+                                                defaults.maxSameLastDigit,
+                                                defaults.minMissingDecades,
+                                            )
                                         },
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                                     ) {
@@ -1860,54 +1877,66 @@ private fun SmartGeneratorDialog(
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.smartGenerateNew), fontWeight = FontWeight.Bold)
                 }
-            }
-            }
-        },
-        confirmButton = {
-            if (isHistoryLoading || analysis.totalRounds == 0) {
-                TextButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(stringResource(R.string.buttonCancel))
+                    }
                 }
-            } else {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Button(
-                        onClick = { onApplyCurrent(generatedNumbers) },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            stringResource(R.string.smartApplyCurrentSlot, ('A' + currentSlot).toString()),
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                    if (hasEmptySlots) {
-                        OutlinedButton(
-                            onClick = {
-                                val emptyCount = 5
-                                val sets = vm.generateMultipleSmartNumbers(context, emptyCount, currentStrategy)
-                                onApplyAllEmpty(sets)
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(
-                                stringResource(R.string.smartApplyAllEmptySlots),
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
+
+                if (isHistoryLoading || analysis.totalRounds == 0) {
                     TextButton(
                         onClick = onDismiss,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(stringResource(R.string.buttonCancel))
                     }
+                } else {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Button(
+                            onClick = { onApplyCurrent(generatedNumbers) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                stringResource(R.string.smartApplyCurrentSlot, ('A' + currentSlot).toString()),
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        TextButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(stringResource(R.string.buttonCancel))
+                        }
+                    }
                 }
             }
-        },
+        }
+    }
+}
+
+/** 원형 슬라이더 핸들 — 드래그·프레스 시 살짝 커지는 Lucky Gloss 스타일 원형 썸. */
+@Composable
+private fun CircularSliderThumb(interactionSource: MutableInteractionSource) {
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val isDragged by interactionSource.collectIsDraggedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed || isDragged) 1.15f else 1f,
+        animationSpec = MotionSpecs.bouncy(),
+        label = "sliderThumbScale",
+    )
+    Box(
+        modifier = Modifier
+            .size(22.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .shadow(3.dp, CircleShape)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.primary)
+            .border(2.5.dp, MaterialTheme.colorScheme.surfaceContainerLowest, CircleShape),
     )
 }

@@ -35,7 +35,7 @@ class SmartNumberGeneratorTest {
 
         val sum = numbers.sum()
         assertTrue(sum in strategy.minSum..strategy.maxSum)
-        assertTrue(sum in 115..175)
+        assertTrue(sum in 110..180)
     }
 
     @Test
@@ -46,15 +46,17 @@ class SmartNumberGeneratorTest {
     }
 
     @Test
-    fun isValidMissingDecades_validatesOneOrTwoMissingDecades() {
+    fun isValidMissingDecades_validatesDefaultZeroToTwoMissingDecades() {
+        // 전멸구간 0개 (모든 구간 포함) -> 기본 0~2 허용이므로 true
+        assertTrue(SmartNumberGenerator.isValidMissingDecades(listOf(1, 10, 20, 30, 40, 45)))
         // 40번대 1개 구간 전멸 -> true
         assertTrue(SmartNumberGenerator.isValidMissingDecades(listOf(1, 2, 10, 20, 30, 31)))
         // 30번대, 40번대 2개 구간 전멸 -> true
         assertTrue(SmartNumberGenerator.isValidMissingDecades(listOf(1, 2, 10, 11, 20, 21)))
-        // 전멸구간 0개 (모든 구간 포함) -> false
-        assertEquals(false, SmartNumberGenerator.isValidMissingDecades(listOf(1, 10, 20, 30, 40, 45)))
         // 전멸구간 3개 (20, 30, 40번대 전멸) -> false
         assertEquals(false, SmartNumberGenerator.isValidMissingDecades(listOf(1, 2, 3, 10, 11, 12)))
+        // 명시적으로 1~2만 허용하면 0개 구간은 false
+        assertEquals(false, SmartNumberGenerator.isValidMissingDecades(listOf(1, 10, 20, 30, 40, 45), setOf(1, 2)))
     }
 
     @Test
@@ -151,5 +153,85 @@ class SmartNumberGeneratorTest {
         assertTrue(numbers.sum() in 125..155)
         assertTrue(SmartNumberGenerator.getMaxConsecutive(numbers) <= 2)
         assertTrue(SmartNumberGenerator.getMaxSameLastDigit(numbers) <= 2)
+    }
+
+    @Test
+    fun analyze_computesAllSixMetricsAccurately() {
+        // 비정렬 입력 포함, 경계값 22(저)/23(고), 2연속(22,23), 동일 끝수 2개(3,23), 40번대 전멸(1개)
+        val analysis = SmartNumberGenerator.analyze(listOf(35, 3, 23, 14, 22, 30))
+        assertEquals(127, analysis.sum)
+        assertEquals(2, analysis.maxConsecutive)
+        assertEquals(2, analysis.maxSameLastDigit)
+        assertEquals(3, analysis.lowCount)
+        assertEquals(3, analysis.highCount)
+        assertEquals(3, analysis.oddCount)
+        assertEquals(3, analysis.evenCount)
+        assertEquals(1, analysis.missingDecades)
+
+        // 연속 없음(1), 동일 끝수 없음(1), 전멸 0개
+        val spread = SmartNumberGenerator.analyze(listOf(1, 12, 24, 35, 40, 43))
+        assertEquals(155, spread.sum)
+        assertEquals(1, spread.maxConsecutive)
+        assertEquals(1, spread.maxSameLastDigit)
+        assertEquals(2, spread.lowCount)
+        assertEquals(4, spread.highCount)
+        assertEquals(3, spread.oddCount)
+        assertEquals(3, spread.evenCount)
+        assertEquals(0, spread.missingDecades)
+    }
+
+    @Test
+    fun smartFilterSettings_defaultIs110To180AndZeroToTwoMissingDecades() {
+        val defaults = SmartFilterSettings.DEFAULT
+        assertEquals(110, defaults.minSum)
+        assertEquals(180, defaults.maxSum)
+        assertEquals(3, defaults.maxConsecutive)
+        assertEquals(3, defaults.maxSameLastDigit)
+        assertEquals(0, defaults.minMissingDecades)
+        assertEquals(setOf(0, 1, 2), defaults.missingDecadeCounts)
+    }
+
+    @Test
+    fun smartFilterSettings_missingDecadesOption0To2AllowsZeroMissingDecades() {
+        val zeroToTwo = SmartFilterSettings(minMissingDecades = 0).applyTo(LottoStrategy.BALANCED)
+        val oneToTwo = SmartFilterSettings(minMissingDecades = 1).applyTo(LottoStrategy.BALANCED)
+
+        assertEquals(setOf(0, 1, 2), zeroToTwo.missingDecadeCounts)
+        assertEquals(setOf(1, 2), oneToTwo.missingDecadeCounts)
+
+        // 전멸 0개 조합: 합계 155, 연속 없음, 끝수 없음, 저고 2:4, 홀짝 3:3
+        val zeroMissing = listOf(1, 12, 24, 35, 40, 43)
+        assertTrue(SmartNumberGenerator.validateAllConstraints(zeroMissing, zeroToTwo))
+        assertEquals(false, SmartNumberGenerator.validateAllConstraints(zeroMissing, oneToTwo))
+
+        // 전멸 3개 조합은 둘 다 거부
+        val threeMissing = listOf(1, 2, 3, 10, 11, 12)
+        assertEquals(false, SmartNumberGenerator.isValidMissingDecades(threeMissing, zeroToTwo.missingDecadeCounts))
+    }
+
+    @Test
+    fun evaluateMatches_checksEachMetricIndividuallyAgainstFilterSettings() {
+        val settings = SmartFilterSettings(
+            minSum = 115,
+            maxSum = 175,
+            maxConsecutive = 2,
+            maxSameLastDigit = 2,
+            minMissingDecades = 1,
+        )
+        // [1, 2, 3, 13, 23, 44]: sum=86(X), consec=3(X), lastDigit=3(X, 3/13/23), missing=1(O, 30s), low:high=4:2(O), odd:even=4:2(O)
+        val analysis = SmartNumberGenerator.analyze(listOf(1, 2, 3, 13, 23, 44))
+        val matches = SmartNumberGenerator.evaluateMatches(analysis, settings)
+        assertEquals(listOf(false, false, false, true, true, true), matches.asList())
+
+        // [1, 12, 24, 35, 40, 43]: sum=155(O), consec=1(O), lastDigit=1(O), missing=0(X for 1~2, O for 0~2), low:high=2:4(O), odd:even=3:3(O)
+        val spreadAnalysis = SmartNumberGenerator.analyze(listOf(1, 12, 24, 35, 40, 43))
+        assertEquals(
+            listOf(true, true, true, false, true, true),
+            SmartNumberGenerator.evaluateMatches(spreadAnalysis, settings).asList(),
+        )
+        assertEquals(
+            listOf(true, true, true, true, true, true),
+            SmartNumberGenerator.evaluateMatches(spreadAnalysis, settings.copy(minMissingDecades = 0)).asList(),
+        )
     }
 }

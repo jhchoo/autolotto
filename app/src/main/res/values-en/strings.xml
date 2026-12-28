@@ -221,6 +221,8 @@
     <string name="smartFilterLastDigitOption2">Max 2</string>
     <string name="smartFilterLastDigitOption3">Max 3</string>
     <string name="smartFilterMissingDecades">Empty Ranges</string>
+    <string name="smartFilterMissingDecadesOption0To2">0~2</string>
+    <string name="smartFilterMissingDecadesOption1To2">1~2</string>
     <string name="smartFilterMissingDecadesDesc">1~2 empty (1s/10s/20s/30s/40s)</string>
     <string name="smartFilterOddEven">Odd:Even</string>
     <string name="smartFilterOddEvenDesc">3:3, 4:2, 2:4 Fixed (excludes extreme ratios)</string>
@@ -239,8 +241,14 @@
     <string name="smartAnalysisLastDigitNone">No Same Last Digit</string>
     <string name="smartAnalysisLastDigit">Max %1$d Same Last Digit</string>
     <string name="smartAnalysisMissingDecades">%1$d Empty Range(s)</string>
+    <string name="historySmartFilterTitle">Smart Number Criteria</string>
+    <string name="smartRangeSum">Sum %1$d~%2$d</string>
+    <string name="smartRangeConsecutive">Consec. ≤%1$d</string>
+    <string name="smartRangeLastDigit">Last Digit ≤%1$d</string>
+    <string name="smartRangeHighLow">Low:High 3:3·4:2·2:4</string>
+    <string name="smartRangeOddEven">Odd:Even 3:3·4:2·2:4</string>
+    <string name="smartRangeMissingDecades">Empty %1$d~2</string>
     <string name="smartApplyCurrentSlot">Apply to Game %1$s</string>
-    <string name="smartApplyAllEmptySlots">Fill All Empty Game Slots</string>
     <string name="smartGenerateNew">🎲 Regenerate</string>
     <string name="smartHistoryRange">📊 Based on Rounds %1$d ~ %2$d</string>
     <string name="sectionWinningHistory">🏆 Winning Numbers (Round 1200+)</string>

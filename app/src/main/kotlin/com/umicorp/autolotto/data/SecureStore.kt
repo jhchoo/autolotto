@@ -40,6 +40,7 @@ object SecureKeys {
     const val SMART_FILTER_MAX_SUM = "smart_filter_max_sum"
     const val SMART_FILTER_MAX_CONSECUTIVE = "smart_filter_max_consecutive"
     const val SMART_FILTER_MAX_SAME_LAST_DIGIT = "smart_filter_max_same_last_digit"
+    const val SMART_FILTER_MIN_MISSING_DECADES = "smart_filter_min_missing_decades"
 
     /** 마지막으로 확인된 예치금 잔액 (연결 실패/재실행 시 임시 표시용) */
     const val LAST_KNOWN_BALANCE = "last_known_balance"
@@ -290,37 +291,42 @@ class SecureStore(context: Context) {
 
     /**
      * 사용자가 지정한 통계 필터링 조건을 읽는다.
-     * 손상·비정상 범위 값이 저장돼 있으면 안전한 기본값(115~175, 최대 3연속, 동일 끝수 3개 이하)으로 보정한다.
+     * 손상·비정상 범위 값이 저장돼 있으면 안전한 기본값(110~180, 최대 3연속, 동일 끝수 3개 이하, 전멸 0~2구간)으로 보정한다.
      */
     fun getSmartFilterSettings(): com.umicorp.autolotto.generator.SmartFilterSettings {
+        val default = com.umicorp.autolotto.generator.SmartFilterSettings.DEFAULT
         val rawMin = read(SecureKeys.SMART_FILTER_MIN_SUM)?.toIntOrNull()
         val rawMax = read(SecureKeys.SMART_FILTER_MAX_SUM)?.toIntOrNull()
-        val minSum = (rawMin ?: 115).coerceIn(110, 180)
-        val maxSum = (rawMax ?: 175).coerceIn(110, 180)
+        val minSum = (rawMin ?: default.minSum).coerceIn(110, 180)
+        val maxSum = (rawMax ?: default.maxSum).coerceIn(110, 180)
         val (validMin, validMax) = if (maxSum - minSum >= 20) {
             minSum to maxSum
         } else {
-            115 to 175
+            default.minSum to default.maxSum
         }
         val maxConsecutive = read(SecureKeys.SMART_FILTER_MAX_CONSECUTIVE)?.toIntOrNull()
-            ?.takeIf { it == 2 || it == 3 } ?: 3
+            ?.takeIf { it == 2 || it == 3 } ?: default.maxConsecutive
         val maxSameLastDigit = read(SecureKeys.SMART_FILTER_MAX_SAME_LAST_DIGIT)?.toIntOrNull()
-            ?.takeIf { it == 2 || it == 3 } ?: 3
+            ?.takeIf { it == 2 || it == 3 } ?: default.maxSameLastDigit
+        val minMissingDecades = read(SecureKeys.SMART_FILTER_MIN_MISSING_DECADES)?.toIntOrNull()
+            ?.takeIf { it == 0 || it == 1 } ?: default.minMissingDecades
         return com.umicorp.autolotto.generator.SmartFilterSettings(
             minSum = validMin,
             maxSum = validMax,
             maxConsecutive = maxConsecutive,
             maxSameLastDigit = maxSameLastDigit,
+            minMissingDecades = minMissingDecades,
         )
     }
 
-    /** 4가지 통계 필터 설정을 단일 commit으로 원자 저장한다. */
+    /** 5가지 통계 필터 설정을 단일 commit으로 원자 저장한다. */
     fun setSmartFilterSettings(settings: com.umicorp.autolotto.generator.SmartFilterSettings) {
         prefs.edit()
             .putString(SecureKeys.SMART_FILTER_MIN_SUM, settings.minSum.toString())
             .putString(SecureKeys.SMART_FILTER_MAX_SUM, settings.maxSum.toString())
             .putString(SecureKeys.SMART_FILTER_MAX_CONSECUTIVE, settings.maxConsecutive.toString())
             .putString(SecureKeys.SMART_FILTER_MAX_SAME_LAST_DIGIT, settings.maxSameLastDigit.toString())
+            .putString(SecureKeys.SMART_FILTER_MIN_MISSING_DECADES, settings.minMissingDecades.toString())
             .commit()
     }
 

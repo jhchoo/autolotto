@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 
 package com.umicorp.autolotto.ui.screen
 
@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,7 +24,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Refresh
@@ -49,14 +53,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.umicorp.autolotto.R
 import com.umicorp.autolotto.data.Purchase
+import com.umicorp.autolotto.generator.SmartFilterSettings
+import com.umicorp.autolotto.generator.SmartNumberGenerator
 import com.umicorp.autolotto.ui.appViewModel
 import com.umicorp.autolotto.ui.theme.LgAmber
 import com.umicorp.autolotto.ui.theme.LgGold
@@ -84,6 +92,7 @@ fun HistoryScreen(modifier: Modifier = Modifier) {
     val error by vm.error.collectAsState()
     val isLoggedIn by vm.isLoggedIn.collectAsState()
     val isLoggingIn by vm.isLoggingIn.collectAsState()
+    val smartFilterSettings by vm.smartFilterSettings.collectAsState()
 
     Scaffold(
         modifier = modifier.creamPageBackground(),
@@ -147,16 +156,23 @@ fun HistoryScreen(modifier: Modifier = Modifier) {
                         }
                     }
 
-                    1 -> EmptyState(
-                        isLoggedIn = isLoggedIn,
-                        isLoggingIn = isLoggingIn,
-                        error = error,
-                        // 최근 3개월이 비어도 이전 창에 내역이 있을 수 있음 → 빈 화면에서도 더 보기
-                        canLoadMore = isLoggedIn && canLoadMore,
-                        loadingMore = loadingMore,
-                        onLoadMore = vm::loadMore,
-                        onRetry = { vm.loadHistory() },
-                    )
+                    1 -> Column(modifier = Modifier.fillMaxSize()) {
+                        Box(Modifier.padding(horizontal = 20.dp)) {
+                            SmartFilterSummaryCard(settings = smartFilterSettings)
+                        }
+                        Box(Modifier.weight(1f)) {
+                            EmptyState(
+                                isLoggedIn = isLoggedIn,
+                                isLoggingIn = isLoggingIn,
+                                error = error,
+                                // 최근 3개월이 비어도 이전 창에 내역이 있을 수 있음 → 빈 화면에서도 더 보기
+                                canLoadMore = isLoggedIn && canLoadMore,
+                                loadingMore = loadingMore,
+                                onLoadMore = vm::loadMore,
+                                onRetry = { vm.loadHistory() },
+                            )
+                        }
+                    }
 
                     else -> {
                         val pullToRefreshState = rememberPullToRefreshState()
@@ -172,10 +188,19 @@ fun HistoryScreen(modifier: Modifier = Modifier) {
                         ) {
                             LazyColumn(
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(20.dp),
+                                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 0.dp, bottom = 20.dp),
                                 verticalArrangement = Arrangement.spacedBy(16.dp),
                             ) {
-                                itemsIndexed(purchases) { i, item -> HistoryCard(item, index = i) }
+                                item(key = "smart_filter_summary") {
+                                    SmartFilterSummaryCard(settings = smartFilterSettings)
+                                }
+                                itemsIndexed(purchases) { i, item ->
+                                    HistoryCard(
+                                        item = item,
+                                        index = i,
+                                        smartFilterSettings = smartFilterSettings,
+                                    )
+                                }
                                 if (canLoadMore) {
                                     item { LoadMoreButton(loading = loadingMore, onClick = vm::loadMore) }
                                 }
@@ -275,7 +300,11 @@ private fun LoadMoreButton(loading: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun HistoryCard(item: Purchase, index: Int) {
+private fun HistoryCard(
+    item: Purchase,
+    index: Int,
+    smartFilterSettings: SmartFilterSettings,
+) {
     val winner = item.rank != null && item.rank != "nowin"
     val dateStr = "%04d-%02d-%02d".format(item.date.year, item.date.monthValue, item.date.dayOfMonth)
 
@@ -310,7 +339,7 @@ private fun HistoryCard(item: Purchase, index: Int) {
             modifier = Modifier
                 .fillMaxWidth()
                 .background(headerBg)
-                .padding(horizontal = 20.dp, vertical = 14.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -340,8 +369,8 @@ private fun HistoryCard(item: Purchase, index: Int) {
                     else -> StatusPill(stringResource(R.string.statusNoWin), PillTone.Lose)
                 }
             }
-            // 회차 당첨번호 미니 볼 — 아래 게임 행의 할로 볼과 색으로 대조(사용자 피드백). 미추첨이면 없음.
-            item.winningNumbers?.let { win ->
+            // 회차 당첨번호 미니 볼 + 6대 통계 분석(합계·연속·끝수·전멸·저고·홀짝) — 미추첨이면 없음.
+            item.winningNumbers?.takeIf { it.isNotEmpty() }?.let { win ->
                 Spacer(Modifier.height(10.dp))
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -358,6 +387,11 @@ private fun HistoryCard(item: Purchase, index: Int) {
                         LottoBall(b, size = 24.dp)
                     }
                 }
+                Spacer(Modifier.height(8.dp))
+                WinningNumberStatsRow(
+                    numbers = win,
+                    settings = smartFilterSettings,
+                )
             }
         }
 
@@ -453,6 +487,128 @@ private fun GameRow(
                     else -> PillTone.Lose
                 },
             )
+        }
+    }
+}
+
+/**
+ * 당첨번호 6개에 대한 6대 통계(합계·연속·끝수 / 전멸·저고·홀짝) 컴팩트 배지 행.
+ * 스마트 번호 추천 기준([settings])에 부합하는 항목은 틸(primary) 색상으로 강조 표시한다.
+ */
+@Composable
+private fun WinningNumberStatsRow(
+    numbers: List<Int>,
+    settings: SmartFilterSettings,
+) {
+    val analysis = remember(numbers) { SmartNumberGenerator.analyze(numbers) }
+    val matches = remember(analysis, settings) {
+        SmartNumberGenerator.evaluateMatches(analysis, settings).asList()
+    }
+    val labels = lottoAnalysisLabels(analysis)
+    val chipShape = RoundedCornerShape(8.dp)
+
+    val matchedBg = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+    val matchedBorder = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+    val matchedText = MaterialTheme.colorScheme.onPrimaryContainer
+
+    val neutralBg = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.72f)
+    val neutralBorder = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+    val neutralText = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
+
+    // 태그 목록처럼 한 줄의 가용 폭을 최대한 채운 뒤 자연스럽게 줄바꿈
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        labels.zip(matches).forEach { (label, isMatched) ->
+            Box(
+                modifier = Modifier
+                    .clip(chipShape)
+                    .background(if (isMatched) matchedBg else neutralBg)
+                    .border(
+                        width = if (isMatched) 0.75.dp else 0.5.dp,
+                        color = if (isMatched) matchedBorder else neutralBorder,
+                        shape = chipShape,
+                    )
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    text = label,
+                    color = if (isMatched) matchedText else neutralText,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.sp,
+                        lineHeight = 13.sp,
+                    ),
+                    fontWeight = if (isMatched) FontWeight.SemiBold else FontWeight.Medium,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 구매 기록 최상단에 표시하는 스마트 번호 추천 6대 필터링 기준 요약 카드.
+ */
+@Composable
+private fun SmartFilterSummaryCard(settings: SmartFilterSettings) {
+    val labels = listOf(
+        stringResource(R.string.smartRangeSum, settings.minSum, settings.maxSum),
+        stringResource(R.string.smartRangeConsecutive, settings.maxConsecutive),
+        stringResource(R.string.smartRangeLastDigit, settings.maxSameLastDigit),
+        stringResource(R.string.smartRangeMissingDecades, settings.minMissingDecades),
+        stringResource(R.string.smartRangeHighLow),
+        stringResource(R.string.smartRangeOddEven),
+    )
+    val chipShape = RoundedCornerShape(8.dp)
+    val chipBg = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+    val chipBorder = MaterialTheme.colorScheme.outline.copy(alpha = 0.30f)
+    val chipText = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.80f)
+
+    SectionCard(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.AutoAwesome,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                text = stringResource(R.string.historySmartFilterTitle),
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        // 태그 목록처럼 각 줄 가용 폭을 최대한 채운 뒤 자연스럽게 줄바꿈
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            labels.forEach { label ->
+                Box(
+                    modifier = Modifier
+                        .clip(chipShape)
+                        .background(chipBg)
+                        .border(0.5.dp, chipBorder, chipShape)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = label,
+                        color = chipText,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            lineHeight = 13.sp,
+                        ),
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+            }
         }
     }
 }

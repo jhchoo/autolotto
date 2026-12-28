@@ -6,7 +6,7 @@
     <!-- 하단 네비 (기존 nav_* 유지 + arb bottomNav* 확장) -->
     <string name="nav_home">홈</string>
     <string name="nav_numbers">번호</string>
-    <string name="nav_history">내역</string>
+    <string name="nav_history">기록</string>
     <string name="nav_settings">설정</string>
     <string name="bottomNavHome">홈</string>
     <string name="bottomNavNumbers">번호설정</string>
@@ -204,7 +204,7 @@
     <string name="instantSuccessTitle">🎰 구매 완료!</string>
     <string name="instantSuccessBody">제 %1$d회 · %2$d게임</string>
     <string name="instantErrorTitle">구매 실패</string>
-    <string name="instantUnknownResult">구매가 접수됐을 수 있습니다.\n내역 탭에서 확인 후 다시 시도해주세요.</string>
+    <string name="instantUnknownResult">구매가 접수됐을 수 있습니다.\n기록 탭에서 확인 후 다시 시도해주세요.</string>
     <string name="instantAlreadyPurchased">방금 이 회차가 구매되었습니다. 추가 구매로 이용해주세요.</string>
     <string name="instantRoundChanged">회차가 변경되어 구매를 취소했습니다. 다시 확인해주세요.</string>
     <string name="instantErrorFallback">구매에 실패했습니다. 다시 시도해주세요.</string>
@@ -227,6 +227,8 @@
     <string name="smartFilterLastDigitOption2">최대 2개</string>
     <string name="smartFilterLastDigitOption3">최대 3개</string>
     <string name="smartFilterMissingDecades">전멸 구간</string>
+    <string name="smartFilterMissingDecadesOption0To2">0~2구간</string>
+    <string name="smartFilterMissingDecadesOption1To2">1~2구간</string>
     <string name="smartFilterMissingDecadesDesc">전멸 1~2구간 (1·10·20·30·40)</string>
     <string name="smartFilterOddEven">홀짝 비율</string>
     <string name="smartFilterOddEvenDesc">3:3, 4:2, 2:4 (극단적 홀짝 배제)</string>
@@ -245,8 +247,14 @@
     <string name="smartAnalysisLastDigitNone">끝수 없음</string>
     <string name="smartAnalysisLastDigit">끝수 %1$d개</string>
     <string name="smartAnalysisMissingDecades">전멸 %1$d개</string>
+    <string name="historySmartFilterTitle">스마트 번호 추천 기준</string>
+    <string name="smartRangeSum">합계 %1$d~%2$d</string>
+    <string name="smartRangeConsecutive">연속 최대 %1$d개</string>
+    <string name="smartRangeLastDigit">끝수 최대 %1$d개</string>
+    <string name="smartRangeHighLow">저고 3:3·4:2·2:4</string>
+    <string name="smartRangeOddEven">홀짝 3:3·4:2·2:4</string>
+    <string name="smartRangeMissingDecades">전멸 %1$d~2개</string>
     <string name="smartApplyCurrentSlot">게임 %1$s에 적용</string>
-    <string name="smartApplyAllEmptySlots">빈 게임 슬롯 전체 채우기</string>
     <string name="smartGenerateNew">🎲 다시 생성</string>
     <string name="smartHistoryRange">📊 제 %1$d회 ~ 제 %2$d회 분석 기준</string>
     <string name="sectionWinningHistory">🏆 과거 이력 조회</string>

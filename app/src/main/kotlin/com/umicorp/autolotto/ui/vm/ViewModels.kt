@@ -248,25 +248,6 @@ class NumberViewModel(private val container: AppContainer) : ViewModel() {
         return com.umicorp.autolotto.generator.SmartNumberGenerator.generateNumbers(strategy, analysis)
     }
 
-    /** 지정한 전략과 분석 데이터에 맞춰 N개의 서로 다른 6개 로또 번호 세트 생성 (스마트 추천시 최근 100회 정보만을 사용) */
-    fun generateMultipleSmartNumbers(
-        context: android.content.Context,
-        count: Int,
-        strategy: com.umicorp.autolotto.generator.LottoStrategy = com.umicorp.autolotto.generator.LottoStrategy.BALANCED,
-    ): List<List<Int>> {
-        val analysis = getFrequencyAnalysis(context, recentCount = 100)
-        val result = mutableListOf<List<Int>>()
-        var attempts = 0
-        while (result.size < count && attempts < 100) {
-            val candidate = com.umicorp.autolotto.generator.SmartNumberGenerator.generateNumbers(strategy, analysis)
-            if (candidate !in result) {
-                result.add(candidate)
-            }
-            attempts++
-        }
-        return result
-    }
-
     // === 즉시 구매 (번호 탭 저장 버튼 아래 CTA — 스펙 docs/DESIGN-instant-purchase.md) ===
 
     val isLoggedIn = container.isLoggedIn
@@ -413,6 +394,7 @@ class NumberViewModel(private val container: AppContainer) : ViewModel() {
 class HistoryViewModel(private val container: AppContainer) : ViewModel() {
     val isLoggedIn = container.isLoggedIn  // 빈 화면 문구 분기용(원본 isLoggedInProvider watch)
     val isLoggingIn = container.isLoggingIn
+    val smartFilterSettings = container.smartFilterSettings
     private val _purchases = MutableStateFlow<List<Purchase>>(emptyList())
     val purchases: StateFlow<List<Purchase>> = _purchases.asStateFlow()
     private val _loading = MutableStateFlow(false)
